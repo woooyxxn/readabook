@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<link href="https://db.onlinewebfonts.com/c/0b5d73e2efcdfdcf001e946ffaa2299b?family=KyivType+Serif" rel="stylesheet">
+<style>
+*,*::before,*::after{ box-sizing:border-box; }
+body{
+  margin:0;
+  padding-left:20px;
+  height:100vh;
+  background:url('background.jpg') center/cover no-repeat;
+  font-family:"KyivType Serif", serif;
+  overflow:hidden;
+}
+h1{
+  font-size:3.6em;
+  color:#0055ff;
+  margin:0;
+}
+.underline{ text-decoration:underline; }
+
+/* 아이콘 */
+.icons{
+  position:absolute; top:120px; left:20px;
+  display:flex; flex-direction:column; gap:20px;
+}
+.icons img{ width:220px; height:auto; object-fit:contain; }
+
+/* 오른쪽 파란 네모 */
+.right-box{
+  position:absolute; top:0; right:0;
+  width:220px; height:100%;
+  background:#0000FF; z-index:0;
+}
+
+/* 중앙 책 */
+.book-center{
+  position:fixed; top:53%; left:50%;
+  transform:translate(-50%,-50%);
+  z-index:2;
+
+}
+
+/* 펼친 책 */
+.spread{
+  display:flex; position:relative;
+  background:#d9d9d9;
+  border:2px solid #0000FF;
+  width:220px; height:180px;
+  overflow:hidden;
+  display:none;
+}
+
+/* 중앙 접힌 선 */
+.spread::after{
+  content:"";
+  position:absolute; top:0; bottom:0; left:50%;
+  transform:translateX(-1px);
+  border-left:2px solid #0000FF;
+}
+
+/* 페이지(좌/우) */
+.page{
+  flex:1; color:#0000FF; font-size:14px;
+  padding-top:14px; padding-bottom:64px;
+}
+.page.left  { padding-left:12px; padding-right:28px; padding-top: 8px}
+.page.right { padding-left:4px; padding-right:16px; padding-top: 8px }
+
+/* 정확히 6줄만 보이는 영역 */
+.page .inner{
+  white-space:pre-line;
+  line-height:23px;
+  height: calc(23px * 6);
+  overflow:hidden;
+  word-break:keep-all;
+  overflow-wrap:normal;
+  hyphens:none;
+}
+
+/* 페이지 번호 */
+.page-no{
+  position:absolute; bottom:8px;
+  color:#0000FF; font-size:14px;
+  transform:translateX(-50%);
+}
+.page-no.left{  left:25%; }
+.page-no.right{ left:75%; }
+
+/* 페이지 컨트롤러(책 아래) */
+.controls{
+  position: relative;
+  width: var(--book-w);     /* 위에서 --book-w 선언했다면 같이 써 */
+  height: 20px;
+  margin: 8px auto 0;
+}
+.page-status{
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%,-50%);  /* 숫자 정확히 중앙 */
+  color:#0000FF; font-size:14px; font-weight:bold; text-align:center;
+}
+.btn{
+  position: absolute; top: 0; width:20px; height:20px; border-radius:50%;
+  background:#0000FF; border:none; display:flex; align-items:center; justify-content:center;
+}
+.prev-btn{ left: 0; }
+.next-btn{ right: 0; }
+
+.btn span{ width:0; height:0; border-top:4px solid transparent; border-bottom:4px solid transparent; }
+.prev-btn span{ border-right:6px solid #fff; margin-right:1px; }
+.next-btn span{ border-left:6px solid #fff;  margin-left:1px; }
+.page-status{
+  color:#0000FF; font-size:14px;
+  font-weight:bold;
+}
+
+/* 화면 밖 측정용 */
+#measureBox{
+  position:absolute; left:-99999px; top:-99999px; visibility:hidden;
+  white-space:pre-line; line-height:24px;
+  word-break:keep-all; overflow-wrap:normal; hyphens:none;
+  font-family:"KyivType Serif", serif; font-size:16px;
+}
+/* --- 책 주변 원형 네모 배치 --- */
+.ring-boxes {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 600px; /* 전체 원의 지름 */
+  height: 600px;
+  transform: translate(-50%, -50%);
+  pointer-events: none; /* 클릭 방지 (책 조작은 그대로 가능) */
+  will-change: left, top;
+  display:none;
+}
+
+.ring-box {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  transform: translate(-50%, -50%);
+}
+
+/* 각 색상 (10개) */
+.ring-box:nth-child(1) { background: #0088FF; }
+.ring-box:nth-child(2) { background: #A05EF6; }
+.ring-box:nth-child(3) { background: #F27AB4; }
+.ring-box:nth-child(4) { background: #59B4FF; }
+.ring-box:nth-child(5) { background: #00FFD4; }
+.ring-box:nth-child(6) { background: #FB55BE; }
+.ring-box:nth-child(7) { background: #FFFAB8; }
+.ring-box:nth-child(8) { background: #865844; }
+.ring-box:nth-child(9) { background: #9DFF64; }
+.ring-box:nth-child(10){ background: #FFC9AD; }
+
+@font-face {
+  font-family: 'BookFont';
+  src: local('KyivType Serif');
+  unicode-range: U+0020-007E, U+0030-0039; /* 영어, 숫자, 기본기호 */
+}
+
+@font-face {
+  font-family: 'BookFont';
+  src: local('Noto Sans KR'), local('Apple SD Gothic Neo');
+  unicode-range: U+AC00-D7A3; /* 한글 */
+}
+/* 책 내부 텍스트에만 적용 */
+.book-center {
+  font-family: 'BookFont', serif;
+}
+
+/* 아이콘 1에만 겹치는 파란 네모 (multiply) */
+.icon{
+  position: relative;             /* 마스크의 기준 */
+  width: 200px;                   /* 기존 .icons img 크기와 맞춤 */
+  height: auto;
+}
+.icon img{
+  width: 200px;
+  height: auto;
+  display: block;
+}
+.blue-mask{
+  position: absolute;
+  left: 0; right: 0;
+  bottom: 0;
+  height: 50%;                    /* 시작: 아래 절반 */
+  background: #0000FF;
+  mix-blend-mode: multiply;       /* 곱하기 효과 */
+  pointer-events: none;
+  z-index: 1;                     /* 이미지 위에 */
+  opacity: 1;                     /* 필요시 0.9~0.95로 조절 가능 */
+}
+
+.icon-label{
+  position:absolute;
+  top:18px;            /* 위쪽 붙임 */
+  right:-20px;        /* 바깥으로 10px 튀어나가게 */
+  background:#0000FF; /* 파란 네모 */
+  color:#fff;         /* 흰 글씨 */
+  font-size:14px;
+  letter-spacing:0.5px;
+  padding:2px 6px;
+  text-align:center;
+  z-index:3;          /* 마스크보다 위 */
+  white-space:nowrap; /* 한 줄 유지 */
+}
+/* 아이콘 2: 시계 오버레이 */
+.icon2 .clock{
+  position:absolute;
+  inset:0;                 /* 이미지 크기와 동일 영역 */
+  pointer-events:none;
+  z-index:3;               /* 라벨/마스크 위에 필요하면 숫자 조절 */
+}
+
+/* 핸드 컨테이너: 이미지 중앙에 고정 */
+.icon2 .hand{
+  position:absolute;
+  left:58%;
+  top:66%;
+  width:0;
+  height:0;
+  transform:translate(-50%, -50%) translate(6%, -3%); /* ← 여기에 위치 보정 추가 */
+}
+
+/* 선 공통: 파란 2px, 중앙 기준 아래에서 회전 */
+.icon2 .hand span{
+  position:absolute;
+  left:60%;              /* 폭 2px라서 중앙정렬 보정 */
+  bottom:0%;
+  width:2.5px;
+  background:#0000FF;
+  transform-origin: bottom center;  /* 바닥을 축으로 회전 */
+  border-radius:1px;
+}
+
+/* 분침(긴 선) : 30초에 360도 */
+.icon2 .hand.minute span{
+  height:34px;            /* 길이(이미지 200px 기준 적당) */
+  animation:spinMin 30s linear infinite;
+}
+
+/* 시침(짧은 선) : 360초에 360도 */
+.icon2 .hand.hour span{
+  height:20px;
+  animation:spinHour 360s linear infinite;
+}
+
+@keyframes spinMin{
+  from{ transform: rotate(0deg); }
+  to  { transform: rotate(360deg); }
+}
+@keyframes spinHour{
+  from{ transform: rotate(0deg); }
+  to  { transform: rotate(360deg); }
+}
+
+.book-center{ position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:2; }
+.intro{
+  /* position:absolute; inset:0;  ← 이 두 줄 제거 */
+  display:flex; align-items:center; justify-content:center;
+  margin-bottom:8px;         /* 인트로 아래로 컨트롤 여백 */
+}
+.intro-card{
+  width:120px;             /* 한 페이지 폭 */
+  height:180px;            /* 한 페이지 높이 */
+  background:#0000FF;
+  color:#fff;
+  display:flex; align-items:center; 
+  text-align:center;
+  padding:8px;
+  box-sizing:border-box;
+}
+.intro-text{ font-size:14px; line-height:1.4; }
+
+/* ▶ 컨트롤 영역: start 버튼을 가운데에 띄우기 */
+.controls{ position:relative; }
+.start-btn{
+  position:absolute;
+  left:50%; top:50%;
+  transform:translate(-50%,-50%);
+  background:#0000FF; color:#fff;
+  border:none; padding:6px 12px; border-radius:12px;
+  font-size:12px; cursor:pointer;
+
+}
+
+/* 시작 전에는 prev/next/상태 숨김 */
+.controls .btn,
+.controls .page-status{ visibility:hidden; }
+
+/* 시작 후로 바뀔 클래스 */
+.controls.started .btn,
+.controls.started .page-status{ visibility:visible; }
+.controls.started .start-btn{ display:none; }
+
+/* start! 후에만 보이게 */
+.book-center.started .spread{ display:flex; }
+.book-center.started .ring-boxes{ display:block; }
+</style>
+</head>
+
+<body>
+<h1>
+  <span class="underline">Date/Time :</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <span id="dt" class="underline">2025/1/1(wed)/12:00AM</span>
+</h1>
+
+<!-- 아이콘 세로열 -->
+<div class="icons">
+  <div class="icon icon1">
+    <img src="rate_intelligence.jpg" alt="">
+    <div id="icon1Mask" class="blue-mask"></div>
+    <span class="icon-label">intelligence</span>
+  </div>
+
+  <div class="icon icon2">
+  <img src="rate_time.png" alt="">
+  <!-- 시계 오버레이 -->
+  <div class="clock">
+    <div class="hand minute"><span></span></div>
+    <div class="hand hour"><span></span></div>
+  </div>
+  <span class="icon-label">time speed</span>
+</div>
+
+  <div class="icon icon3">
+    <img src="rate_eyesight.png" alt="">
+    <span class="icon-label">eyesight</span>
+  </div>
+</div>
+
+<!-- 책 -->
+<div class="book-center">
+	<div class="intro" id="intro">
+    <div class="intro-card">
+      <div class="intro-text">올해가 가기 전에 완독해 보아요!</div>
+    </div>
+  </div>
+  <div class="spread">
+    <div class="page left"><div class="inner" id="pageL"></div></div>
+    <div class="page right"><div class="inner" id="pageR"></div></div>
+    <div class="page-no left"  id="numL"></div>
+    <div class="page-no right" id="numR"></div>
+  </div>
+<div class="ring-boxes" id="ring">
+  <div class="ring-box"><span>클릭하면 간단한 게임이 나 예정</span></div>
+  <div class="ring-box"></div>
+  <div class="ring-box"></div>
+  <div class="ring-box"></div>
+  <div class="ring-box"></div>
+  <div class="ring-box"></div>
+  <div class="ring-box"></div>
+  <div class="ring-box"></div>
+  <div class="ring-box"></div>
+  <div class="ring-box"></div>
+</div>
+
+  <!-- 페이지 컨트롤러 -->
+  <div class="controls">
+    <button class="btn prev-btn" id="prevBtn" aria-label="이전"><span></span></button>
+    <div class="page-status" id="pageStatus">1/1</div>
+    <button class="btn next-btn" id="nextBtn" aria-label="다음"><span></span></button>
+    <button class="start-btn" id="startBtn">start!</button>
+  </div>
+</div>
+
+<div class="right-box"></div>
+<div id="measureBox"></div>
+
+<script>
+/* ===== 시계 ===== */
+let cur = new Date('2025-01-01T00:00:00');
+const el = document.getElementById('dt');
+const wday = ['sun','mon','tue','wed','thu','fri','sat'];
+const pad2 = n => String(n).padStart(2,'0');
+const fmt  = d => {
+  const y=d.getFullYear(), m=d.getMonth()+1, day=d.getDate(), wd=wday[d.getDay()];
+  let h=d.getHours(), mm=pad2(d.getMinutes()), ampm=h>=12?'PM':'AM';
+  h = h%12; if(h===0) h=12;
+  return `${y}/${m}/${day}(${wd})/${pad2(h)}:${mm}${ampm}`;
+};
+const updateClock = () => el.textContent = fmt(cur);
+updateClock();
+setInterval(()=>{ cur.setHours(cur.getHours()+1); updateClock(); }, 1000);
+
+/* ===== 본문 텍스트 ===== */
+const FULL_TEXT = `
+도파민 중독은 전두엽의 억제 기능을 약화시키며 시간 인지 체계를 왜곡시킨다. 
+게임과 숏폼은 빠른 보상 자극으로 인해 보상 회로의 과활성화를 유도한다. 
+이로 인해 판단력과 계획력, 기억 통합 기능이 모두 저하된다. 
+실험 연구에 따르면 과도한 영상 소비자는 실제보다 시간의 흐름을 빠르게 인식한다. 
+이는 주의 집중의 단절과 관련이 깊다. 
+짧은 영상 반복 노출은 예측 오차의 연속을 만들어 뇌의 시간 기록 기능을 혼란시킨다. 
+이런 상태에서는 현재의 장면은 과도하게 선명하게 느껴지지만, 
+그 앞뒤의 흐름은 인지되지 않는다. 
+즉, 과거와 미래의 시간 축이 단절된 상태가 된다. 
+도파민은 보상 예측을 담당하며 시간 판단에 관여하는 신경 전달 물질이다. 
+도파민 수치의 변동은 내재적 시간 감각의 왜곡을 유발한다. 
+연속된 자극이 지속되면 뇌는 시간의 흐름을 일정하게 유지하지 못한다. 
+그 결과 개인은 ‘시간이 사라진’ 감각을 경험하게 된다. 
+장시간 노출 시 전두엽의 휴식은 제한되고, 
+작업 기억의 효율 또한 저하된다. 
+이 상태가 지속되면 과거 경험의 맥락적 연결이 희미해지고, 
+미래 예측이나 계획 수립 기능이 손상된다. 
+시간 왜곡은 단순한 체감 변화가 아니라 인지 체계 전반의 불균형을 반영한다. 
+이 현상은 스마트폰, SNS, 게임, 숏폼 등 즉시 보상형 자극 환경에서 두드러진다. 
+연구에 따르면 이러한 환경은 집중력의 지속 시간을 평균 47초 수준으로 제한한다. 
+이는 깊은 몰입의 경험을 방해하며, 
+시간에 대한 자기 조절 능력을 약화시킨다. 
+도파민 과잉 상태에서는 뇌의 내부 시계가 과속화되고, 
+자극이 사라지면 반대로 시간은 정지한 듯 길게 느껴진다. 
+즉각 보상의 반복이 일상의 시간 감각을 불균등하게 만든다. 
+이러한 변화는 결국 인간의 자기 인식과 기억 구조에까지 영향을 미친다. 
+시간을 되찾기 위해서는 자극의 간격을 늘리고, 
+보상의 속도를 늦추는 것이 필요하다. 
+즉, 시간의 흐름을 느낄 여백을 의도적으로 만들어야 한다.
+`;
+
+/* ===== 페이징 ===== */
+const lineHeight = 24;
+const maxLines   = 6;
+const allowH     = lineHeight * maxLines;
+
+const leftInner  = document.getElementById('pageL');
+const rightInner = document.getElementById('pageR');
+const numL       = document.getElementById('numL');
+const numR       = document.getElementById('numR');
+const prevBtn    = document.getElementById('prevBtn');
+const nextBtn    = document.getElementById('nextBtn');
+const pageStatus = document.getElementById('pageStatus');
+const measureBox = document.getElementById('measureBox');
+
+let spreads = [];
+let spreadIndex = 0;
+
+function getWidths(){
+  return {
+    left:  leftInner.clientWidth,
+    right: rightInner.clientWidth
+  };
+}
+
+function fillByWords(width, words, startIndex){
+  measureBox.style.width = width + 'px';
+  let text = '';
+  let used = 0;
+  for(let i=startIndex; i<words.length; i++){
+    const next = (text ? text + ' ' : '') + words[i];
+    measureBox.textContent = next;
+    if(measureBox.scrollHeight > allowH){
+      break;
+    }
+    text = next;
+    used++;
+  }
+  return { text, used };
+}
+
+function paginateByMeasure(fullText){
+  const tokens = fullText.trim().split(/\s+/).filter(Boolean);
+  const res = [];
+  let i = 0;
+
+  while(i < tokens.length){
+    const {left, right} = getWidths();
+
+    const leftFill  = fillByWords(left,  tokens, i);
+    i += Math.max(0, leftFill.used);
+
+    const rightFill = fillByWords(right, tokens, i);
+    i += Math.max(0, rightFill.used);
+
+    if(leftFill.used===0 && rightFill.used===0){ i++; }
+
+    res.push({ left: leftFill.text, right: rightFill.text });
+  }
+  return res;
+}
+
+function render(){
+  const s = spreads[spreadIndex] || {left:'', right:''};
+  leftInner.textContent  = s.left  || '';
+  rightInner.textContent = s.right || '';
+
+  const leftIdx  = spreadIndex*2;
+  const rightIdx = leftIdx + 1;
+  numL.textContent = leftIdx  + 1;
+  numR.textContent = rightIdx + 1;
+
+  prevBtn.style.visibility = spreadIndex > 0 ? 'visible' : 'hidden';
+  nextBtn.style.visibility = spreadIndex < spreads.length - 1 ? 'visible' : 'hidden';
+  pageStatus.textContent = `${rightIdx+1}/${spreads.length*2}`;
+}
+
+function init(){
+  spreads = paginateByMeasure(FULL_TEXT);
+  spreadIndex = 0;
+  render();
+}
+
+document.fonts && document.fonts.ready
+  ? document.fonts.ready.then(init)
+  : window.addEventListener('load', init);
+
+window.addEventListener('resize', ()=>{
+  const old = spreadIndex;
+  spreads = paginateByMeasure(FULL_TEXT);
+  spreadIndex = Math.min(old, spreads.length-1);
+  render();
+});
+
+nextBtn.onclick = ()=>{ if(spreadIndex < spreads.length-1){ spreadIndex++; render(); } };
+/* === 아이콘 1 마스크: 페이지 넘길 때마다 1%씩 증가 (최대 +50%) === */
+let iconProgress = 0;  // 0%에서 시작, 최대 50%까지
+const iconMask = document.getElementById('icon1Mask');
+
+function updateIconMask(){
+  if(!iconMask) return;
+  const h = Math.min(50 + iconProgress, 100);  // 기본 50% + 진행 %
+  iconMask.style.height = h + '%';
+}
+// 최초 반영
+updateIconMask();
+
+// 다음 페이지: +1%
+nextBtn && nextBtn.addEventListener('click', ()=>{
+  // 실제 넘김이 가능한 경우에만 증가하도록 spreadIndex 검사(안전)
+  if (typeof spreadIndex === 'number' && spreadIndex < spreads.length - 1){
+    iconProgress = Math.min(iconProgress + 5, 50);
+    updateIconMask();
+  }
+});
+
+
+prevBtn && prevBtn.addEventListener('click', ()=>{
+if (typeof spreadIndex === 'number' && spreadIndex > 0){
+iconProgress = Math.max(iconProgress - 5, 0);
+updateIconMask();
+}
+});
+
+prevBtn.onclick = ()=>{ if(spreadIndex > 0){ spreadIndex--; render(); } };
+/* --- 대각선 축 타원 경로 / 완전 균등 회전 (랜덤 없음) --- */
+(function(){
+  const boxes = document.querySelectorAll('.ring-box');
+
+  // 타원 반경
+  const A = 300; // 가로
+  const B = 200; // 세로
+  const COS = Math.SQRT1_2; // cos(45°)
+  const SIN = Math.SQRT1_2; // sin(45°)
+  const N = boxes.length;
+
+  // 일정한 회전 속도
+  const OMEGA = 0.8; // rad/s — 느릿하게 돌게 (0.02~0.05 사이 추천)
+  const FLOAT_AMP = 20; // 상하 둥실 효과 (px)
+  const FLOAT_HZ  = 1; // 상하 둥실 속도 (Hz)
+
+  // 균등 위상 분포
+  const basePhases = Array.from({length:N}, (_,i)=> (i/N)*Math.PI*2);
+
+  let t0 = null;
+  function frame(ts){
+    if(!t0) t0 = ts;
+    const t = (ts - t0) / 1000;
+
+    for(let i=0; i<N; i++){
+      const box = boxes[i];
+      const ang = basePhases[i] + OMEGA * t;
+
+      // 타원 좌표
+      const x = A * Math.cos(ang);
+      const y = B * Math.sin(ang);
+
+      // 대각선 축으로 회전 적용
+      const xr = x * COS - y * SIN;
+      const yr = x * SIN + y * COS;
+
+      // 둥실 상하
+      const bob = FLOAT_AMP * Math.sin((t*FLOAT_HZ*2*Math.PI) + i);
+
+      // 배치
+      box.style.left = `calc(50% + ${xr}px)`;
+      box.style.top  = `calc(50% + ${yr + bob}px)`;
+      box.style.transform = 'translate(-50%, -50%)';
+    }
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+const introEl   = document.getElementById('intro');
+const controls  = document.querySelector('.controls');
+const startBtn  = document.getElementById('startBtn');
+const bookWrap  = document.querySelector('.book-center'); // ← 추가
+
+if(startBtn){
+  startBtn.addEventListener('click', ()=>{
+    if(introEl) introEl.style.display = 'none';
+    controls.classList.add('started');
+    bookWrap.classList.add('started');            // ← 추가: 책/링 보이기
+  });
+}
+
+// 페이지 계산/렌더는 기존 로직 유지 (init() 등 그대로)
+
+</script>
+</body>
+</html>
